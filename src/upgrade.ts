@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { AssetTarget, FetchLike } from "./config.ts";
+import { releaseProblem, type VerifyConfig } from "./verify.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -114,12 +115,14 @@ export async function upgradeWithPackageManager(
 /**
  * Download the release binary for `latestVersion` and swap it into place at
  * `process.execPath`, falling back to `sudo mv` when a plain move is denied.
+ * With `verify`, a binary that fails its release checks is never written.
  */
 export async function upgradeFromBinary(opts: {
   repo: string;
   latestVersion: string;
   binaryName: string;
   assetName?: (target: AssetTarget) => string;
+  verify?: VerifyConfig;
   fetchImpl?: FetchLike;
   onProgress?: (message: string) => void;
 }): Promise<InstallOutcome> {
@@ -130,14 +133,13 @@ export async function upgradeFromBinary(opts: {
     binaryName: opts.binaryName,
     assetName: opts.assetName,
   });
-  const tag = `v${opts.latestVersion}`;
-  const url = `https://github.com/${opts.repo}/releases/download/${tag}/${artifact}`;
+  const releaseUrl = `https://github.com/${opts.repo}/releases/download/v${opts.latestVersion}`;
 
   const tmpPath = join(tmpdir(), `${opts.binaryName}-upgrade-${Date.now()}`);
   const targetPath = process.execPath;
 
   try {
-    const res = await doFetch(url);
+    const res = await doFetch(`${releaseUrl}/${artifact}`);
     if (!res.ok) {
       return {
         success: false,
@@ -145,8 +147,17 @@ export async function upgradeFromBinary(opts: {
       };
     }
 
-    const bytes = await res.arrayBuffer();
-    await writeFile(tmpPath, Buffer.from(bytes));
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (opts.verify) {
+      const problem = await releaseProblem({
+        config: opts.verify,
+        artifact,
+        binary: bytes,
+        download: (name) => doFetch(`${releaseUrl}/${name}`),
+      });
+      if (problem) return { success: false, error: problem };
+    }
+    await writeFile(tmpPath, bytes);
 
     await chmod(tmpPath, 0o755);
 

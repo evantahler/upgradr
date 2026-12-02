@@ -1,3 +1,5 @@
+import type { VerifyConfig } from "./verify.ts";
+
 /** How the current binary/script was installed. */
 export type InstallMethod = "npm" | "bun" | "binary" | "local-dev";
 
@@ -70,6 +72,12 @@ export interface UpdaterConfig {
   formatNotice?: (ctx: NoticeContext) => string;
   /** Override the full release asset name for a platform. */
   assetName?: (target: AssetTarget) => string;
+  /**
+   * Check a downloaded release binary against the release's checksum file,
+   * and that file's minisign signature, before installing it. Omit to install
+   * the download unchecked.
+   */
+  verify?: VerifyConfig;
   /** Injectable `fetch` (for testing). Defaults to the global `fetch`. */
   fetchImpl?: FetchLike;
   /** Called with human-readable progress messages (e.g. sudo prompts). Defaults to a no-op. */
@@ -91,6 +99,7 @@ export interface ResolvedConfig {
   backgroundSkipCommands: string[];
   formatNotice: ((ctx: NoticeContext) => string) | undefined;
   assetName: ((target: AssetTarget) => string) | undefined;
+  verify: VerifyConfig | undefined;
   fetchImpl: FetchLike;
   onProgress: (message: string) => void;
 }
@@ -117,6 +126,7 @@ export function resolveConfig(config: UpdaterConfig): ResolvedConfig {
       config.backgroundSkipCommands ?? DEFAULT_BACKGROUND_SKIP_COMMANDS,
     formatNotice: config.formatNotice,
     assetName: config.assetName,
+    verify: config.verify,
     fetchImpl: config.fetchImpl ?? fetch,
     onProgress: config.onProgress ?? (() => {}),
   };

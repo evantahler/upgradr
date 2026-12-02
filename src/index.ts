@@ -39,6 +39,7 @@ export {
   type InstallOutcome,
   platformArtifactName,
 } from "./upgrade.ts";
+export type { VerifyConfig } from "./verify.ts";
 
 /** The outcome of {@link Updater.upgrade}. */
 export interface UpgradeResult {
@@ -178,6 +179,7 @@ export function createUpdater(config: UpdaterConfig): Updater {
             latestVersion: info.latestVersion,
             binaryName: cfg.binaryName,
             assetName: cfg.assetName,
+            verify: cfg.verify,
             fetchImpl: cfg.fetchImpl,
             onProgress: cfg.onProgress,
           });

@@ -45,7 +45,7 @@ GitHub release and publishes to npm.
 ## Structure
 
 ```
-src/            # source (index, config, checker, upgrade, cache, notice)
+src/            # source (index, config, checker, upgrade, verify, cache, notice)
 test/           # test suite (bun test)
 .github/workflows/
   ci.yml        # lint + test on push/PR

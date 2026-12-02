@@ -14,6 +14,7 @@ generalized so any Bun or Node CLI can drop it in.
 - **Cached background notice** — a throttled "update available" line on startup, shown only in a TTY, with an env-var opt-out.
 - **`upgrade` that always re-checks** — an explicit upgrade never trusts a stale cache.
 - **Four install methods, auto-detected** — `npm` / `bun` global installs, a compiled release **binary** (downloaded + swapped in place, with `sudo` fallback), and `local-dev` (source checkout → no-op).
+- **Signed release checks** — optionally verify a downloaded binary against the release's `SHA256SUMS` and its [minisign](https://jedisct1.github.io/minisign/) signature before installing it.
 - **No framework coupling** — a `createUpdater(config)` factory returns plain async methods. Bring your own CLI (Commander, etc.). The library never writes to the console or exits the process; you own presentation.
 
 ## Install
@@ -115,6 +116,7 @@ if (!result.success && !result.performed && result.error) {
 | `backgroundSkipCommands` | | `["check-update","upgrade"]` | Commands that suppress the startup notice. |
 | `formatNotice` | | built-in | `(ctx) => string` to fully render the startup notice. |
 | `assetName` | | — | `(target) => string` to fully override the release asset name. |
+| `verify` | | — | `{ checksums, publicKey? }`: check a release binary before installing it. See [Verifying release binaries](#verifying-release-binaries). |
 | `fetchImpl` | | global `fetch` | Injectable `fetch` (for testing). |
 | `onProgress` | | no-op | Progress callback (e.g. the sudo heads-up during a binary swap). |
 
@@ -177,6 +179,42 @@ https://github.com/<repo>/releases/download/v<version>/<binaryName>-<os>-<arch>[
 So a v1.2.3 release of `binaryName: "your-cli"` needs assets like
 `your-cli-darwin-arm64`, `your-cli-linux-x64`, `your-cli-windows-x64.exe`.
 (Ship a different scheme? Override `assetName` in the config.)
+
+### Verifying release binaries
+
+Without `verify`, the `binary` path installs whatever the download URL returns.
+Set it to check each download first:
+
+```ts
+createUpdater({
+  // …required config…
+  verify: {
+    checksums: "SHA256SUMS", // release asset of `<sha256>  <file>` lines
+    publicKey: "RWT…",       // optional: the base64 line of your minisign.pub
+  },
+});
+```
+
+The `binary` path then downloads `<checksums>` from the same release, plus
+`<checksums>.minisig` when `publicKey` is set. It installs the binary only if
+the [minisign](https://jedisct1.github.io/minisign/) signature on the checksum
+file is valid for `publicKey`, and the file lists the asset's name with the
+SHA-256 of the downloaded bytes. Otherwise `upgrade()` returns
+`success: false` with the failed check in `error`, and the installed binary is
+left alone.
+
+A checksum file alone catches a corrupted download. Only the signature catches
+a tampered one, because the checksum file comes from the same host as the
+binary. Produce both in CI, with the secret key in a CI secret:
+
+```sh
+cd dist && sha256sum your-cli-* > SHA256SUMS
+minisign -Sm SHA256SUMS -s minisign.key   # writes SHA256SUMS.minisig
+```
+
+Anyone can check a release by hand with
+`minisign -Vm SHA256SUMS -P <publicKey>`. A host that serves an older release's
+validly signed files can still offer that older binary as the latest.
 
 ### Example release workflow
 
