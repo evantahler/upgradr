@@ -1,7 +1,9 @@
+import { findBrewPackage, upgradeWithBrew } from "./brew.ts";
 import { clearCache, loadCache, saveCache } from "./cache.ts";
 import {
   checkForUpdate as checkForUpdateImpl,
   detectInstallMethod as detectInstallMethodImpl,
+  installedFile,
   needsCheck as needsCheckImpl,
   type UpdateCache,
   type UpdateInfo,
@@ -173,6 +175,13 @@ export function createUpdater(config: UpdaterConfig): Updater {
             `${cfg.packageName}@${info.latestVersion}`,
           ]);
           break;
+        case "brew": {
+          const pkg = findBrewPackage(installedFile());
+          outcome = pkg
+            ? await upgradeWithBrew(pkg, info.latestVersion)
+            : { success: false, error: "Could not find the Homebrew package" };
+          break;
+        }
         case "binary":
           outcome = await upgradeFromBinary({
             repo: cfg.repo,

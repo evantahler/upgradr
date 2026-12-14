@@ -17,7 +17,7 @@ export interface InstallOutcome {
 /** Max number of trailing output lines kept in an error message. */
 const OUTPUT_TAIL_LINES = 10;
 
-interface RunResult {
+export interface RunResult {
   exitCode: number;
   stdout: string;
   stderr: string;
@@ -29,7 +29,7 @@ interface RunResult {
  * Run a command without throwing, returning its exit code and output.
  * Cross-runtime (Node + Bun) replacement for Bun's `$`…`.nothrow()`.
  */
-async function run(command: string, args: string[]): Promise<RunResult> {
+export async function run(command: string, args: string[]): Promise<RunResult> {
   try {
     const { stdout, stderr } = await execFileAsync(command, args);
     return { exitCode: 0, stdout: String(stdout), stderr: String(stderr) };
@@ -53,7 +53,7 @@ async function run(command: string, args: string[]): Promise<RunResult> {
  * Describe a failed {@link run}: the exact command, its exit code, and the
  * tail of its stderr (or stdout when stderr is empty).
  */
-function describeFailure(
+export function describeFailure(
   command: string,
   args: string[],
   result: RunResult,

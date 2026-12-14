@@ -1,4 +1,5 @@
 import lt from "semver/functions/lt.js";
+import { findBrewPackage } from "./brew.ts";
 import type { FetchLike, InstallMethod } from "./config.ts";
 
 /** The result of checking for an update. */
@@ -161,6 +162,25 @@ export function needsCheck(
   return Date.now() - new Date(cache.lastCheckAt).getTime() > intervalMs;
 }
 
+/**
+ * The file that identifies the install: the compiled binary itself, or the
+ * script that bun/node is running.
+ */
+export function installedFile(opts?: {
+  argv?: string[];
+  execPath?: string;
+}): string {
+  const execPath = opts?.execPath ?? process.execPath;
+  return isCompiledBinary(execPath)
+    ? execPath
+    : (opts?.argv?.[1] ?? process.argv[1] ?? "");
+}
+
+/** Compiled binary: execPath is the binary itself (not bun/node). */
+function isCompiledBinary(execPath: string): boolean {
+  return !execPath.includes("bun") && !execPath.includes("node");
+}
+
 /** Detect how the CLI was installed, from the entry script and exec path. */
 export function detectInstallMethod(opts?: {
   localDevEntry?: string;
@@ -176,10 +196,13 @@ export function detectInstallMethod(opts?: {
     return "local-dev";
   }
 
-  // Compiled binary: execPath is the binary itself (not bun/node).
-  if (!execPath.includes("bun") && !execPath.includes("node")) {
-    return "binary";
+  // Homebrew: the binary or script lives in a Cellar/Caskroom keg. Checked
+  // before `binary` and `npm` so neither overwrites a brew-managed install.
+  if (findBrewPackage(installedFile({ argv: opts?.argv, execPath }))) {
+    return "brew";
   }
+
+  if (isCompiledBinary(execPath)) return "binary";
 
   // Bun global install: path lives under .bun/install or .bun/bin.
   if (script.includes(".bun/install") || script.includes(".bun/bin")) {

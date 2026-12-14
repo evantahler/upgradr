@@ -2,8 +2,8 @@
 
 Self-update for [Bun](https://bun.sh) & [Node](https://nodejs.org) CLIs. `upgradr`
 checks npm for a newer release, shows a non-blocking startup notice, and upgrades
-your tool in place — via `npm`/`bun` global install or by swapping a GitHub release
-binary.
+your tool in place — via `npm`/`bun` global install, Homebrew, or by swapping a GitHub
+release binary.
 
 It's the mechanism extracted from [Botholomew](https://github.com/evantahler/botholomew),
 generalized so any Bun or Node CLI can drop it in.
@@ -13,7 +13,7 @@ generalized so any Bun or Node CLI can drop it in.
 - **Version check** against the npm registry, with a GitHub-releases changelog.
 - **Cached background notice** — a throttled "update available" line on startup, shown only in a TTY, with an env-var opt-out.
 - **`upgrade` that always re-checks** — an explicit upgrade never trusts a stale cache.
-- **Four install methods, auto-detected** — `npm` / `bun` global installs, a compiled release **binary** (downloaded + swapped in place, with `sudo` fallback), and `local-dev` (source checkout → no-op).
+- **Five install methods, auto-detected** — `npm` / `bun` global installs, a Homebrew formula or cask (`brew upgrade`), a compiled release **binary** (downloaded + swapped in place, with `sudo` fallback), and `local-dev` (source checkout → no-op).
 - **Signed release checks** — optionally verify a downloaded binary against the release's `SHA256SUMS` and its [minisign](https://jedisct1.github.io/minisign/) signature before installing it.
 - **No framework coupling** — a `createUpdater(config)` factory returns plain async methods. Bring your own CLI (Commander, etc.). The library never writes to the console or exits the process; you own presentation.
 
@@ -144,6 +144,7 @@ const updater = createUpdater({
 `detectInstallMethod()` inspects `process.argv[1]` and `process.execPath`:
 
 - **`local-dev`** — running your source entry (`localDevEntry`) outside `node_modules`. `upgrade()` is a no-op here.
+- **`brew`** — the compiled binary, or the script bun/node runs, resolves (through symlinks such as `/opt/homebrew/bin/<cli>`) into a Homebrew `Cellar/<formula>/` or `Caskroom/<cask>/` directory. Upgraded with `brew update` then `brew upgrade [--cask] <name>`, using the `brew` in that Homebrew prefix. Checked before `binary` and `npm`, so upgradr never overwrites files Homebrew manages.
 - **`binary`** — the exec path is a compiled binary (not `bun`/`node`). Upgraded by downloading the matching GitHub release asset and swapping it into place.
 - **`bun`** — installed under `.bun/install` or `.bun/bin`. Upgraded with `bun install -g`.
 - **`npm`** — the `node_modules` fallback. Upgraded with `npm install -g`.
@@ -158,11 +159,23 @@ artifact:
 | --- | --- | --- |
 | `npm` / `bun` | `npm\|bun install -g <packageName>@<latestVersion>` | The package on **npm** at that version. |
 | `binary` | `GET https://github.com/<repo>/releases/download/v<version>/<asset>` | A **GitHub release** tagged `v<version>` with an asset per platform. |
+| `brew` | `brew update && brew upgrade [--cask] <name>` | A Homebrew **formula or cask** (usually in your own tap) bumped to that version. |
 | `check-update` notice | reads npm for the version, GitHub releases for the changelog | Published npm versions + GitHub releases (release **notes** become the changelog). |
 
 **The version check reads npm**, so you must publish to npm even if your primary
 distribution is a binary. **The changelog reads GitHub releases**, so tag and
 release on GitHub too.
+
+### Homebrew
+
+The version check reads npm, so a Homebrew user sees the notice as soon as npm
+has the release. If your formula or cask doesn't have that version yet,
+`brew upgrade` succeeds without installing it. upgradr catches this: after
+upgrading it runs `brew list --versions <name>`, and if the new version isn't
+installed, `upgrade()` returns `success: false` with an `error` saying the
+formula isn't updated yet. To keep that window short, bump the formula in the
+same release workflow that publishes to npm. The formula or cask name is read
+from the install path, so no extra config is needed.
 
 ### Required asset names
 

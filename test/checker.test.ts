@@ -86,6 +86,33 @@ describe("detectInstallMethod", () => {
       }),
     ).toBe("bun");
   });
+  test("brew for a compiled binary in a Homebrew Cellar or Caskroom", () => {
+    for (const execPath of [
+      "/opt/homebrew/Cellar/myapp/1.0.0/bin/myapp",
+      "/opt/homebrew/Caskroom/myapp/1.0.0/myapp",
+    ]) {
+      expect(detectInstallMethod({ argv: [execPath], execPath })).toBe("brew");
+    }
+  });
+  test("brew for a node script inside a Homebrew formula", () => {
+    expect(
+      detectInstallMethod({
+        argv: [
+          "node",
+          "/usr/local/Cellar/myapp/1.0.0/libexec/lib/node_modules/myapp/cli.js",
+        ],
+        execPath: "/usr/local/Cellar/node/22.0.0/bin/node",
+      }),
+    ).toBe("brew");
+  });
+  test("npm when only node itself comes from Homebrew", () => {
+    expect(
+      detectInstallMethod({
+        argv: ["node", "/opt/homebrew/lib/node_modules/myapp/dist/cli.js"],
+        execPath: "/opt/homebrew/Cellar/node/22.0.0/bin/node",
+      }),
+    ).toBe("npm");
+  });
   test("npm as the node_modules fallback", () => {
     expect(
       detectInstallMethod({
