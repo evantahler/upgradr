@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadCache, saveCache } from "../src/cache.ts";
@@ -117,6 +125,48 @@ describe("createUpdater.upgrade", () => {
       );
     } finally {
       process.env.PATH = origPath;
+      process.argv[1] = origScript as string;
+    }
+  });
+
+  test("a Homebrew install upgrades through brew, not npm", async () => {
+    // A fake Homebrew prefix: the CLI's script lives in a Cellar keg, and
+    // bin/brew logs its arguments and reports the new version as installed.
+    const prefix = tmp();
+    const keg = join(prefix, "Cellar", "myapp", "1.0.0", "libexec");
+    mkdirSync(keg, { recursive: true });
+    mkdirSync(join(prefix, "bin"));
+    writeFileSync(join(keg, "cli.js"), "");
+    symlinkSync(join(keg, "cli.js"), join(prefix, "bin", "myapp"));
+    const log = join(prefix, "calls.log");
+    writeFileSync(
+      join(prefix, "bin", "brew"),
+      `#!/bin/sh\necho "$@" >> "${log}"\n[ "$1" = list ] && echo "myapp 1.0.0 2.0.0"\nexit 0\n`,
+    );
+    chmodSync(join(prefix, "bin", "brew"), 0o755);
+
+    const fetchImpl = (async (url: string | URL | Request) => {
+      if (String(url).includes("registry.npmjs.org")) {
+        return jsonResponse({ version: "2.0.0" });
+      }
+      return jsonResponse([]);
+    }) satisfies FetchLike;
+
+    const origScript = process.argv[1];
+    process.argv[1] = join(prefix, "bin", "myapp");
+    try {
+      const result = await createUpdater(baseConfig({ fetchImpl })).upgrade();
+      expect(result).toMatchObject({
+        method: "brew",
+        performed: true,
+        success: true,
+      });
+      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+        "update",
+        "upgrade myapp",
+        "list --versions myapp",
+      ]);
+    } finally {
       process.argv[1] = origScript as string;
     }
   });

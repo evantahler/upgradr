@@ -1,7 +1,7 @@
 import type { VerifyConfig } from "./verify.ts";
 
 /** How the current binary/script was installed. */
-export type InstallMethod = "npm" | "bun" | "binary" | "local-dev";
+export type InstallMethod = "npm" | "bun" | "brew" | "binary" | "local-dev";
 
 /**
  * A minimal `fetch`-compatible function. The global `fetch` satisfies this;
